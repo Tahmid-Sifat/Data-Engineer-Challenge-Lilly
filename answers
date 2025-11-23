@@ -1,1 +1,122 @@
+Question 1: Average goals per game (1900-2000)
+Query:
 
+SELECT AVG( home_score+away_score) AS avg_goals_per_game
+FROM results
+WHERE date >= '1900-01-01' AND date < '2000-01-01';
+
+
+Question 2: Shootout wins by country (alphabetical)
+
+Query:
+
+SELECT winner , COUNT(*) AS shootout_Win
+FROM shootouts
+GROUP BY winner
+ORDER BY winner ASC;
+
+Question 3: Reliable key for joining tables
+
+Answer: Upon browsing the tables , I found out that all the 3 tables have 3 common columns as
+date,home_team, and away_team . But one or two columns from the common ones are not sufficint enough to 
+uniquely identify a match or join three tables . So it made me decide that The reliable key is the combination 
+of three columns: date, home_team, and away_team. This combination uniquely identifies each match 
+because on any given date, a specific home team plays a specific away team only once. 
+All three tables share these columns, making them joinable.
+
+Question 4: Teams that won a penalty shootout after a 1-1 draw
+
+Query : 
+
+SELECT r.date, r.home_team , r.away_team, s.winner
+FROM results r
+JOIN shootouts s
+ON r.date = s.date
+AND r.home_team = s.home_team
+AND r.away_team = s.away_team
+WHERE r.home_score=1 AND r.away_score=1;
+
+Question 5 : A query that identifies the top goal scorer by tournament, 
+and what percentage that equates to for all goals scored in the tournament.
+
+Query : 
+
+SELECT tournament, scorer, numOf_goals , total_goals ,
+ROUND ((numOf_goals*100.0/total_goals),3) AS percentage
+FROM 
+(
+	SELECT
+	r.tournament,
+	g.scorer,
+	
+	COUNT(*) AS numOf_goals,
+	SUM(COUNT(*)) OVER (PARTITION BY r.tournament) AS total_goals
+	
+	FROM goalscorers g
+    JOIN results r
+    ON g.date = r.date
+    AND g.home_team = r.home_team
+    AND g.away_team = r.away_team
+    GROUP BY r.tournament, g.scorer	
+)
+
+ORDER BY 	tournament,numOf_goals DESC;
+
+Additional Question 1: Create an additional column that flags records with data quality issues
+
+Answer:
+
+I investigated potential data quality issues using several SQL queries to check for common problems:
+
+Queries that I used for primary Investigation:
+
+-- Check 1: Missing tournament values
+SELECT COUNT(*) AS missing_tournament
+FROM results
+WHERE tournament IS NULL OR tournament = '';
+
+-- Check 2: Invalid/negative scores
+SELECT *
+FROM results
+WHERE home_score < 0 OR away_score < 0
+LIMIT 10;
+
+-- Check 3: Missing scorer names
+SELECT COUNT(*) AS missing_scorers
+FROM goalscorers
+WHERE scorer IS NULL OR scorer = '';
+
+-- Check 4: Unusually high scores
+SELECT date, home_team, away_team, home_score, away_score
+FROM results
+WHERE home_score > 20 OR away_score > 20
+ORDER BY home_score DESC, away_score DESC
+LIMIT 10;
+
+-- Check 5: Potential duplicate games
+SELECT date, home_team, away_team, COUNT(*) AS game_count
+FROM results
+GROUP BY date, home_team, away_team
+HAVING COUNT(*) > 1
+LIMIT 10;
+
+-- Check 6: Team name inconsistencies
+SELECT DISTINCT home_team
+FROM results
+WHERE home_team LIKE '%United States%'
+   OR home_team LIKE '%USA%'
+   OR home_team LIKE '%U.S.%';
+
+-- Check 7: Goals without matching results
+SELECT COUNT(*) AS orphan_goals
+FROM goalscorers g
+LEFT JOIN results r
+  ON g.date = r.date
+  AND g.home_team = r.home_team
+  AND g.away_team = r.away_team
+WHERE r.date IS NULL;
+
+After running these investigative queries, I didn’t find any major data quality issues 
+in my initial analysis. What first appeared to be duplicate records, with the same teams 
+playing on the same date, turned out to be legitimate matches that just happened in different cities. 
+If I had more time, I’d dig deeper with broader queries and some manual spot checks to catch potential subtler issues. 
